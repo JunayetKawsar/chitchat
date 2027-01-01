@@ -72,7 +72,7 @@ func (r *Repository) List(ctx context.Context, community string, limit int) ([]C
 	)
 
 	if community != "" && community != "all" {
-		rows, err = r.db.Query(ctx,
+		rows, err = r.db.Query(ctx, 
 			`SELECT id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at
 			 FROM public.cards
 			 WHERE expires_at > now() AND community = $1
@@ -81,7 +81,7 @@ func (r *Repository) List(ctx context.Context, community string, limit int) ([]C
 			community, limit,
 		)
 	} else {
-		rows, err = r.db.Query(ctx,
+		rows, err = r.db.Query(ctx, 
 			`SELECT id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at
 			 FROM public.cards
 			 WHERE expires_at > now()
