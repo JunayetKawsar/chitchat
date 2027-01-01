@@ -72,6 +72,10 @@ func (h *Hub) Run() {
 					case peer.send <- []byte(`{"type":"peer_disconnected"}`):
 					default:
 					}
+					// Start matching again in a separate goroutine to avoid deadlock
+					go func() {
+						h.tryMatch()
+					}()
 				}
 			}
 			h.mu.Unlock()
