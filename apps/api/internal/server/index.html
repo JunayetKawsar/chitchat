@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ভাইবকথা (VibeKotha) - Community & Anonymous Chat</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans">
+    <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur sticky top-0 z-50 px-4 py-3 flex justify-between items-center">
+        <div class="flex items-center space-x-2">
+            <span class="text-2xl">🔥</span>
+            <h1 class="text-xl font-bold bg-gradient-to-r from-pink-500 to-violet-500 bg-clip-text text-transparent">ভাইবকথা (VibeKotha)</h1>
+        </div>
+        <div class="text-sm text-slate-400">Blueprint v3.0 PWA</div>
+    </header>
+
+    <main class="flex-1 max-w-4xl w-full mx-auto p-4 flex flex-col space-y-6">
+        <!-- Hero Section -->
+        <section class="bg-gradient-to-br from-violet-900/30 to-pink-900/30 border border-violet-500/20 rounded-2xl p-6 text-center space-y-4 shadow-xl">
+            <h2 class="text-3xl font-extrabold tracking-tight">কারো সাথে শেয়ার করো তোমার গোপন ভাইব</h2>
+            <p class="text-slate-300 max-w-xl mx-auto">Anonymous 1-on-1 chat, community intro cards, live Chess & Ludo with zero server transcripts and full privacy.</p>
+            <div class="flex justify-center gap-4 pt-2">
+                <button onclick="startMatchmaking()" class="bg-gradient-to-r from-pink-600 to-violet-600 hover:from-pink-500 hover:to-violet-500 font-bold px-6 py-3 rounded-xl shadow-lg transition transform hover:scale-105">
+                    🎲 र্যান্ডম চ্যাট শুরু করো (Match)
+                </button>
+            </div>
+        </section>
+
+        <!-- Status / Chat Box -->
+        <section id="chat-section" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col h-96 shadow-inner">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-3">
+                <span id="chat-status" class="text-sm font-semibold text-amber-400">Matching with stranger...</span>
+                <button onclick="leaveChat()" class="text-xs bg-red-600/30 text-red-400 border border-red-500/30 px-3 py-1 rounded-lg hover:bg-red-600/50">Leave Room</button>
+            </div>
+            <div id="messages" class="flex-1 overflow-y-auto space-y-3 pr-2 text-sm"></div>
+            <div class="mt-3 flex gap-2">
+                <input id="msg-input" type="text" placeholder="টাইপ করো... (মেসেজ সংরক্ষিত হয় না)" class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-violet-500" onkeypress="if(event.key==='Enter') sendMessage()" />
+                <button onclick="sendMessage()" class="bg-violet-600 hover:bg-violet-500 px-5 py-2 rounded-xl text-sm font-bold">Send</button>
+            </div>
+        </section>
+
+        <!-- Intro Cards Feed -->
+        <section class="space-y-4">
+            <div class="flex justify-between items-center">
+                <h3 class="text-xl font-bold">💬 ইন্ট্রো ও পয়েট্রি ফিড</h3>
+                <button onclick="openCardModal()" class="text-sm bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-xl border border-slate-700">+ নতুন ইন্ট্রো পোস্ট</button>
+            </div>
+            <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Cards loaded dynamically -->
+            </div>
+        </section>
+    </main>
+
+    <!-- Post Modal -->
+    <div id="card-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+            <h3 class="text-lg font-bold">নতুন ইন্ট্রো কার্ড লিখুন</h3>
+            <input id="card-title" type="text" placeholder="টাইটেল / ছদ্মনাম" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-sm focus:outline-none focus:border-violet-500" />
+            <textarea id="card-content" placeholder="তোমার কথা বা পয়েট্রি..." rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-sm focus:outline-none focus:border-violet-500"></textarea>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeCardModal()" class="text-sm text-slate-400 hover:text-slate-200 px-4 py-2">বাতিল</button>
+                <button onclick="submitCard()" class="bg-violet-600 hover:bg-violet-500 px-5 py-2 rounded-xl text-sm font-bold">পোস্ট করুন</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let ws = null;
+        let roomID = null;
+
+        async function loadCards() {
+            try {
+                const res = await fetch('/api/v1/cards');
+                const cards = await res.json();
+                const grid = document.getElementById('cards-grid');
+                grid.innerHTML = cards.map(c => `
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-md flex flex-col justify-between">
+                        <div class="space-y-1">
+                            <span class="text-xs bg-violet-900/50 text-violet-300 px-2 py-0.5 rounded-full border border-violet-700/50">${c.category}</span>
+                            <h4 class="font-bold text-lg text-slate-100">${escapeHtml(c.title)}</h4>
+                            <p class="text-slate-300 text-sm whitespace-pre-wrap">${escapeHtml(c.content)}</p>
+                        </div>
+                        <div class="flex justify-between items-center text-xs text-slate-500 pt-3 border-t border-slate-800">
+                            <span>❤️ ${c.likes} likes</span>
+                            <button onclick="likeCard('${c.id}')" class="text-violet-400 hover:underline">like</button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                console.error("failed to load cards", e);
+            }
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>'"]/g, 
+                tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+            );
+        }
+
+        async function likeCard(id) {
+            await fetch('/api/v1/cards/' + id + '/like', { method: 'POST' });
+            loadCards();
+        }
+
+        function startMatchmaking() {
+            document.getElementById('chat-section').classList.remove('hidden');
+            document.getElementById('chat-status').innerText = 'Matching with someone...';
+            document.getElementById('messages').innerHTML = '';
+
+            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+            ws = new WebSocket(`${proto}//${location.host}/ws/v1`);
+
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    if (data.type === 'matched') {
+                        roomID = data.room;
+                        document.getElementById('chat-status').innerText = 'Connected with Stranger! 🎉';
+                        appendSystemMessage('চ্যাট শুরু হয়েছে। মনে রেখো, কোনো চ্যাট সার্ভারে সেভ হয় না!');
+                    } else if (data.type === 'peer_disconnected') {
+                        document.getElementById('chat-status').innerText = 'Stranger disconnected.';
+                        appendSystemMessage('অন্য ব্যবহারকারী চলে গেছেন।');
+                    }
+                } catch (e) {
+                    // Raw text message relay
+                    appendMessage('Stranger', event.data, false);
+                }
+            };
+
+            ws.onclose = () => {
+                document.getElementById('chat-status').innerText = 'Disconnected.';
+            };
+        }
+
+        function sendMessage() {
+            const input = document.getElementById('msg-input');
+            const text = input.value.trim();
+            if (!text || !ws) return;
+            ws.send(text);
+            appendMessage('You', text, true);
+            input.value = '';
+        }
+
+        function appendMessage(sender, text, isSelf) {
+            const msgs = document.getElementById('messages');
+            const div = document.createElement('div');
+            div.className = `flex ${isSelf ? 'justify-end' : 'justify-start'}`;
+            div.innerHTML = `<div class="max-w-xs md:max-w-md rounded-2xl px-4 py-2 text-sm ${isSelf ? 'bg-violet-600 text-white' : 'bg-slate-800 text-slate-200'}"><b>${sender}:</b> ${escapeHtml(text)}</div>`;
+            msgs.appendChild(div);
+            msgs.scrollTop = msgs.scrollHeight;
+        }
+
+        function appendSystemMessage(text) {
+            const msgs = document.getElementById('messages');
+            const div = document.createElement('div');
+            div.className = 'text-center text-xs text-slate-500 py-1';
+            div.innerText = text;
+            msgs.appendChild(div);
+        }
+
+        function leaveChat() {
+            if (ws) ws.close();
+            document.getElementById('chat-section').classList.add('hidden');
+        }
+
+        function openCardModal() {
+            document.getElementById('card-modal').classList.remove('hidden');
+        }
+        function closeCardModal() {
+            document.getElementById('card-modal').classList.add('hidden');
+        }
+
+        async function submitCard() {
+            const title = document.getElementById('card-title').value.trim();
+            const content = document.getElementById('card-content').value.trim();
+            if (!title || !content) return alert('টাইটেল ও কন্টেন্ট দিন!');
+
+            await fetch('/api/v1/cards', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({title, content, category: 'general'})
+            });
+
+            closeCardModal();
+            document.getElementById('card-title').value = '';
+            document.getElementById('card-content').value = '';
+            loadCards();
+        }
+
+        loadCards();
+    </script>
+</body>
+</html>
