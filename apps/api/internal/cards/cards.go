@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -54,27 +55,34 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	}
 }
 
-// scanCard scans one row from a cards SELECT into c.
-// Columns: id, anon_id, community, template(JSON text), note, ready_game, created_at, expires_at
-func (r *Repository) scanCard(row interface {
-	Scan(dest ...any) error
-}) (*Card, error) {
+// scanCard scans one row using pgx.Row to avoid type mismatch with template jsonb.
+func (r *Repository) scanCard(row pgx.Row) (*Card, error) {
 	var (
 		c           Card
-		templateRaw []byte
+		templateVal any
 		readyGame   *string
+		noteVal     *string
 	)
-	if err := row.Scan(&c.ID, &c.AnonID, &c.Community, &templateRaw, &c.Note, &readyGame, &c.CreatedAt, &c.ExpiresAt); err != nil {
+	if err := row.Scan(&c.ID, &c.AnonID, &c.Community, &templateVal, &noteVal, &readyGame, &c.CreatedAt, &c.ExpiresAt); err != nil {
 		return nil, err
+	}
+	if noteVal != nil {
+		c.Note = *noteVal
 	}
 	if readyGame != nil {
 		c.ReadyGame = *readyGame
 	}
-	if len(templateRaw) > 0 {
-		_ = json.Unmarshal(templateRaw, &c.Template)
-	}
-	if c.Template == nil {
-		c.Template = map[string]any{}
+	// Handle jsonb template field safely whether it comes as string, []byte, or map
+	c.Template = map[string]any{}
+	if templateVal != nil {
+		switch v := templateVal.(type) {
+		case []byte:
+			_ = json.Unmarshal(v, &c.Template)
+		case string:
+			_ = json.Unmarshal([]byte(v), &c.Template)
+		case map[string]any:
+			c.Template = v
+		}
 	}
 	r.decorate(&c)
 	return &c, nil
@@ -89,16 +97,11 @@ func (r *Repository) List(ctx context.Context, community string, limit int) ([]C
 	}
 
 	var (
-		rows interface {
-			Next() bool
-			Scan(dest ...any) error
-			Err() error
-			Close()
-		}
-		err error
+		rows pgx.Rows
+		err  error
 	)
 
-	const sel = `SELECT id::text, anon_id, community, template::text, COALESCE(note, ''), ready_game, created_at, expires_at FROM public.cards WHERE expires_at > now()`
+	const sel = `SELECT id::text, anon_id, community, template, note, ready_game, created_at, expires_at FROM public.cards WHERE expires_at > now()`
 
 	if community != "" && community != "all" {
 		rows, err = r.db.Query(ctx, sel+` AND community = $1 ORDER BY created_at DESC LIMIT $2`, community, limit)
@@ -117,6 +120,9 @@ func (r *Repository) List(ctx context.Context, community string, limit int) ([]C
 			return nil, scanErr
 		}
 		result = append(result, *c)
+	}
+	if result == nil {
+		result = []Card{}
 	}
 	return result, rows.Err()
 }
@@ -170,7 +176,7 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) 
 	row := r.db.QueryRow(ctx,
 		`INSERT INTO public.cards (anon_id, community, template, note, ready_game, expires_at)
 		 VALUES ($1, $2, $3::jsonb, $4, NULLIF($5, ''), $6)
-		 RETURNING id::text, anon_id, community, template::text, COALESCE(note, ''), ready_game, created_at, expires_at`,
+		 RETURNING id::text, anon_id, community, template, note, ready_game, created_at, expires_at`,
 		anonID, community, string(tmplJSON), note, strings.TrimSpace(in.ReadyGame), expiresAt,
 	)
 	c, err := r.scanCard(row)
@@ -192,8 +198,10 @@ func (r *Repository) Like(ctx context.Context, id string) (int, error) {
 }
 
 func (r *Repository) decorate(c *Card) {
-	if t, ok := c.Template["title"].(string); ok && t != "" {
-		c.Title = t
+	if c.Template != nil {
+		if t, ok := c.Template["title"].(string); ok && t != "" {
+			c.Title = t
+		}
 	}
 	if c.Title == "" {
 		c.Title = c.Community
