@@ -41,6 +41,21 @@ func New(cfg *config.Config, pool *pgxpool.Pool) *Server {
 
 	r.Get("/healthz", s.handleHealthz)
 	r.Get("/readyz", s.handleReadyz)
+	r.Get("/api/v1/debug-db", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if s.pool == nil {
+			_, _ = w.Write([]byte(`{"status":"error","detail":"pool is nil (database not configured)"}`))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
+		defer cancel()
+		if err := s.pool.Ping(ctx); err != nil {
+			errJSON, _ := json.Marshal(map[string]string{"status": "error", "detail": err.Error()})
+			_, _ = w.Write(errJSON)
+			return
+		}
+		_, _ = w.Write([]byte(`{"status":"ok","message":"database connection successful"}`))
+	})
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(indexHTML)
