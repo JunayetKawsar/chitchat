@@ -2,194 +2,258 @@
 <html lang="bn">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ভাইবকথা (VibeKotha) - Community & Anonymous Chat</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>ভাইবকথা (VibeKotha) - Anonymous Chat</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Prevent iOS Safari zoom on focus */
+        input, textarea, select { font-size: 16px !important; }
+        /* Smooth scroll everywhere */
+        html { scroll-behavior: smooth; }
+    </style>
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans">
-    <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur sticky top-0 z-50 px-4 py-3 flex justify-between items-center">
-        <div class="flex items-center space-x-2">
-            <span class="text-2xl">🔥</span>
-            <h1 class="text-xl font-bold bg-gradient-to-r from-pink-500 to-violet-500 bg-clip-text text-transparent">ভাইবকথা (VibeKotha)</h1>
+
+    <!-- Header: truncate long title on small screens -->
+    <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur sticky top-0 z-50 px-4 py-3 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+            <span class="text-xl shrink-0">🔥</span>
+            <h1 class="text-base sm:text-xl font-bold bg-gradient-to-r from-pink-500 to-violet-500 bg-clip-text text-transparent truncate">ভাইবকথা</h1>
         </div>
-        <div class="text-sm text-slate-400">Blueprint v3.0 PWA</div>
+        <span class="text-xs text-slate-500 shrink-0 hidden sm:block">Blueprint v3.0</span>
     </header>
 
-    <main class="flex-1 max-w-4xl w-full mx-auto p-4 flex flex-col space-y-6">
-        <!-- Hero Section -->
-        <section class="bg-gradient-to-br from-violet-900/30 to-pink-900/30 border border-violet-500/20 rounded-2xl p-6 text-center space-y-4 shadow-xl">
-            <h2 class="text-3xl font-extrabold tracking-tight">কারো সাথে শেয়ার করো তোমার গোপন ভাইব</h2>
-            <p class="text-slate-300 max-w-xl mx-auto">Anonymous 1-on-1 chat, community intro cards, live Chess & Ludo with zero server transcripts and full privacy.</p>
-            <div class="flex justify-center gap-4 pt-2">
-                <button onclick="startMatchmaking()" class="bg-gradient-to-r from-pink-600 to-violet-600 hover:from-pink-500 hover:to-violet-500 font-bold px-6 py-3 rounded-xl shadow-lg transition transform hover:scale-105">
-                    🎲 র‍্যান্ডম চ্যাট শুরু করো (Match)
-                </button>
-            </div>
+    <main class="flex-1 max-w-2xl w-full mx-auto p-3 sm:p-4 flex flex-col gap-5">
+
+        <!-- Hero -->
+        <section class="bg-gradient-to-br from-violet-900/30 to-pink-900/30 border border-violet-500/20 rounded-2xl p-5 text-center space-y-3 shadow-xl">
+            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">কারো সাথে শেয়ার করো<br>তোমার গোপন ভাইব</h2>
+            <p class="text-slate-400 text-sm">Anonymous 1-on-1 chat, community intro cards. Zero server transcripts.</p>
+            <button onclick="startMatchmaking()" class="w-full sm:w-auto bg-gradient-to-r from-pink-600 to-violet-600 hover:from-pink-500 hover:to-violet-500 font-bold px-6 py-3 rounded-xl shadow-lg transition active:scale-95 text-base">
+                🎲 র‍্যান্ডম চ্যাট শুরু করো
+            </button>
         </section>
 
-        <!-- Status / Chat Box -->
-        <section id="chat-section" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-col h-96 shadow-inner">
-            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-3">
-                <span id="chat-status" class="text-sm font-semibold text-amber-400">Matching with stranger...</span>
-                <button onclick="leaveChat()" class="text-xs bg-red-600/30 text-red-400 border border-red-500/30 px-3 py-1 rounded-lg hover:bg-red-600/50">Leave Room</button>
+        <!-- Chat Box (hidden until Match clicked) -->
+        <section id="chat-section" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-col shadow-inner" style="height: 380px;">
+            <div class="flex justify-between items-center border-b border-slate-800 pb-2 mb-2 gap-2">
+                <span id="chat-status" class="text-xs sm:text-sm font-semibold text-amber-400 min-w-0 truncate">Matching with stranger...</span>
+                <button onclick="leaveChat()" class="text-xs bg-red-600/30 text-red-400 border border-red-500/30 px-2 py-1 rounded-lg hover:bg-red-600/50 shrink-0">Leave</button>
             </div>
-            <div id="messages" class="flex-1 overflow-y-auto space-y-3 pr-2 text-sm"></div>
-            <div class="mt-3 flex gap-2">
-                <input id="msg-input" type="text" placeholder="টাইপ করো... (মেসেজ সংরক্ষিত হয় না)" class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-4 py-2 text-base focus:outline-none focus:border-violet-500" onkeypress="if(event.key==='Enter') sendMessage()" />
-                <button onclick="sendMessage()" class="bg-violet-600 hover:bg-violet-500 px-5 py-2 rounded-xl text-base font-bold shrink-0">Send</button>
+            <div id="messages" class="flex-1 overflow-y-auto space-y-2 pr-1 text-sm"></div>
+            <!-- Chat input: min-w-0 prevents overflow on small screens -->
+            <div class="mt-2 flex gap-2 items-center">
+                <input id="msg-input" type="text" inputmode="text" autocomplete="off"
+                    placeholder="মেসেজ লিখুন..."
+                    class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 focus:outline-none focus:border-violet-500"
+                    onkeypress="if(event.key==='Enter') sendMessage()" />
+                <button onclick="sendMessage()" class="bg-violet-600 hover:bg-violet-500 active:bg-violet-700 px-4 py-2 rounded-xl font-bold shrink-0">Send</button>
             </div>
         </section>
 
         <!-- Intro Cards Feed -->
-        <section class="space-y-4">
-            <div class="flex justify-between items-center">
-                <h3 class="text-xl font-bold">💬 ইন্ট্রো ও পয়েট্রি ফিড</h3>
-                <button onclick="openCardModal()" class="text-sm bg-slate-800 hover:bg-slate-700 px-4 py-2 rounded-xl border border-slate-700">+ নতুন ইন্ট্রো পোস্ট</button>
+        <section class="space-y-3">
+            <div class="flex justify-between items-center gap-2">
+                <h3 class="text-base sm:text-lg font-bold">💬 ইন্ট্রো ফিড</h3>
+                <button onclick="openCardModal()" class="text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 active:bg-slate-600 px-3 py-2 rounded-xl border border-slate-700 shrink-0">+ নতুন পোস্ট</button>
             </div>
-            <div id="cards-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <!-- Cards loaded dynamically -->
-            </div>
+            <div id="cards-loading" class="text-center text-slate-500 text-sm py-6">লোড হচ্ছে...</div>
+            <div id="cards-error" class="hidden text-center text-red-400 text-sm py-4 bg-red-900/20 rounded-xl border border-red-800/30"></div>
+            <div id="cards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
         </section>
+
     </main>
 
-    <!-- Post Modal -->
-    <div id="card-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4 z-50 overflow-y-auto">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl max-h-[90vh] overflow-y-auto">
-            <h3 class="text-lg font-bold">নতুন ইন্ট্রো কার্ড লিখুন</h3>
-            <input id="card-title" type="text" placeholder="টাইটেল / ছদ্মনাম" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-3 text-base focus:outline-none focus:border-violet-500" />
-            <textarea id="card-content" placeholder="তোমার কথা বা পয়েট্রি..." rows="4" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-4 text-base focus:outline-none focus:border-violet-500"></textarea>
-            <div class="flex justify-end gap-3">
+    <!-- Post Modal: backdrop click closes it -->
+    <div id="card-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4 z-50 overflow-y-auto"
+         onclick="if(event.target===this) closeCardModal()">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl my-auto max-h-[90vh] overflow-y-auto"
+             onclick="event.stopPropagation()">
+            <div class="flex justify-between items-center">
+                <h3 class="text-base font-bold">নতুন ইন্ট্রো কার্ড</h3>
+                <button onclick="closeCardModal()" class="text-slate-400 hover:text-slate-200 text-lg leading-none px-2">✕</button>
+            </div>
+            <input id="card-title" type="text" placeholder="টাইটেল / ছদ্মনাম"
+                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 focus:outline-none focus:border-violet-500" />
+            <textarea id="card-content" placeholder="তোমার কথা বা পয়েট্রি..." rows="4"
+                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 focus:outline-none focus:border-violet-500 resize-none"></textarea>
+            <div class="flex justify-end gap-3 pt-1">
                 <button onclick="closeCardModal()" class="text-sm text-slate-400 hover:text-slate-200 px-4 py-2">বাতিল</button>
-                <button onclick="submitCard()" class="bg-violet-600 hover:bg-violet-500 px-5 py-2 rounded-xl text-sm font-bold">পোস্ট করুন</button>
+                <button onclick="submitCard()" class="bg-violet-600 hover:bg-violet-500 active:bg-violet-700 px-5 py-2 rounded-xl text-sm font-bold">পোস্ট করুন</button>
             </div>
         </div>
     </div>
 
     <script>
-        let ws = null;
-        let roomID = null;
+    'use strict';
+    let ws = null;
 
-        async function loadCards() {
-            try {
-                const res = await fetch('/api/v1/cards');
-                const cards = await res.json();
-                const grid = document.getElementById('cards-grid');
-                grid.innerHTML = cards.map(c => `
-                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3 shadow-md flex flex-col justify-between">
-                        <div class="space-y-1">
-                            <span class="text-xs bg-violet-900/50 text-violet-300 px-2 py-0.5 rounded-full border border-violet-700/50">${c.category}</span>
-                            <h4 class="font-bold text-lg text-slate-100">${escapeHtml(c.title)}</h4>
-                            <p class="text-slate-300 text-sm whitespace-pre-wrap">${escapeHtml(c.content)}</p>
-                        </div>
-                        <div class="flex justify-between items-center text-xs text-slate-500 pt-3 border-t border-slate-800">
-                            <span>❤️ ${c.likes} likes</span>
-                            <button onclick="likeCard('${c.id}')" class="text-violet-400 hover:underline">like</button>
-                        </div>
-                    </div>
-                `).join('');
-            } catch (e) {
-                console.error("failed to load cards", e);
+    // ── Card feed ──────────────────────────────────────────────
+    async function loadCards() {
+        const grid    = document.getElementById('cards-grid');
+        const loading = document.getElementById('cards-loading');
+        const errBox  = document.getElementById('cards-error');
+        loading.classList.remove('hidden');
+        errBox.classList.add('hidden');
+        grid.innerHTML = '';
+
+        try {
+            const res = await fetch('/api/v1/cards');
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const cards = Array.isArray(data) ? data : [];
+            loading.classList.add('hidden');
+
+            if (cards.length === 0) {
+                grid.innerHTML = '<p class="text-slate-500 text-sm col-span-2 text-center py-6">এখনো কোনো কার্ড নেই। প্রথম পোস্ট তুমিই করো!</p>';
+                return;
             }
-        }
 
-        function escapeHtml(str) {
-            return str.replace(/[&<>'"]/g, 
-                tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
-            );
-        }
+            grid.innerHTML = cards.map(c => `
+                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2 shadow-md flex flex-col justify-between">
+                    <div>
+                        <span class="text-xs bg-violet-900/50 text-violet-300 px-2 py-0.5 rounded-full border border-violet-700/50">${esc(c.category || c.community || 'general')}</span>
+                        <h4 class="font-bold text-base mt-1.5 text-slate-100 leading-snug">${esc(c.title || c.community || '—')}</h4>
+                        <p class="text-slate-300 text-sm mt-1 whitespace-pre-wrap break-words">${esc(c.content || c.note || '')}</p>
+                    </div>
+                    <div class="flex justify-between items-center text-xs text-slate-500 pt-2 border-t border-slate-800 mt-2">
+                        <span>❤️ ${c.likes || 0}</span>
+                        <button onclick="likeCard('${esc(c.id)}')" class="text-violet-400 hover:underline active:opacity-70">like</button>
+                    </div>
+                </div>
+            `).join('');
 
-        async function likeCard(id) {
+        } catch (err) {
+            loading.classList.add('hidden');
+            errBox.textContent = `কার্ড লোড হয়নি: ${err.message}. একটু পর আবার চেষ্টা করুন।`;
+            errBox.classList.remove('hidden');
+            console.error('loadCards error:', err);
+        }
+    }
+
+    function esc(str) {
+        if (str == null) return '';
+        return String(str).replace(/[&<>'"]/g,
+            t => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t] || t));
+    }
+
+    async function likeCard(id) {
+        try {
             await fetch('/api/v1/cards/' + id + '/like', { method: 'POST' });
             loadCards();
-        }
+        } catch(e) { console.error(e); }
+    }
 
-        function startMatchmaking() {
-            document.getElementById('chat-section').classList.remove('hidden');
-            document.getElementById('chat-section').scrollIntoView({ behavior: 'smooth' });
-            document.getElementById('chat-status').innerText = 'Matching with someone...';
-            document.getElementById('messages').innerHTML = '';
+    // ── WebSocket chat ─────────────────────────────────────────
+    function startMatchmaking() {
+        const section = document.getElementById('chat-section');
+        section.classList.remove('hidden');
+        // Smooth scroll into view after render tick
+        requestAnimationFrame(() => {
+            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
 
-            const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-            ws = new WebSocket(`${proto}//${location.host}/ws/v1`);
+        document.getElementById('chat-status').textContent = 'Matching with someone...';
+        document.getElementById('messages').innerHTML = '';
 
-            ws.onmessage = (event) => {
-                try {
-                    const data = JSON.parse(event.data);
-                    if (data.type === 'matched') {
-                        roomID = data.room;
-                        document.getElementById('chat-status').innerText = 'Connected with Stranger! 🎉';
-                        appendSystemMessage('চ্যাট শুরু হয়েছে। মনে রেখো, কোনো চ্যাট সার্ভারে সেভ হয় না!');
-                    } else if (data.type === 'peer_disconnected') {
-                        document.getElementById('chat-status').innerText = 'Stranger disconnected.';
-                        appendSystemMessage('অন্য ব্যবহারকারী চলে গেছেন।');
-                    }
-                } catch (e) {
-                    // Raw text message relay
-                    appendMessage('Stranger', event.data, false);
-                }
-            };
+        if (ws) { try { ws.close(); } catch(_){} }
 
-            ws.onclose = () => {
-                document.getElementById('chat-status').innerText = 'Disconnected.';
-            };
-        }
+        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        ws = new WebSocket(`${proto}//${location.host}/ws/v1`);
 
-        function sendMessage() {
-            const input = document.getElementById('msg-input');
-            const text = input.value.trim();
-            if (!text || !ws) return;
-            ws.send(text);
-            appendMessage('You', text, true);
-            input.value = '';
-        }
+        ws.onmessage = (event) => {
+            let data;
+            try { data = JSON.parse(event.data); } catch(_) { data = null; }
+            if (data && data.type === 'matched') {
+                document.getElementById('chat-status').textContent = 'Connected with Stranger! 🎉';
+                appendSystem('চ্যাট শুরু! সার্ভারে কিছু সেভ হয় না।');
+            } else if (data && data.type === 'peer_disconnected') {
+                document.getElementById('chat-status').textContent = 'Stranger disconnected.';
+                appendSystem('অন্য ব্যবহারকারী চলে গেছেন।');
+            } else {
+                appendMsg('Stranger', event.data, false);
+            }
+        };
+        ws.onclose = () => {
+            const s = document.getElementById('chat-status');
+            if (s) s.textContent = 'Disconnected.';
+        };
+        ws.onerror = () => {
+            appendSystem('সংযোগে সমস্যা হয়েছে।');
+        };
+    }
 
-        function appendMessage(sender, text, isSelf) {
-            const msgs = document.getElementById('messages');
-            const div = document.createElement('div');
-            div.className = `flex ${isSelf ? 'justify-end' : 'justify-start'}`;
-            div.innerHTML = `<div class="max-w-xs md:max-w-md rounded-2xl px-4 py-2 text-sm ${isSelf ? 'bg-violet-600 text-white' : 'bg-slate-800 text-slate-200'}"><b>${sender}:</b> ${escapeHtml(text)}</div>`;
-            msgs.appendChild(div);
-            msgs.scrollTop = msgs.scrollHeight;
-        }
+    function sendMessage() {
+        const input = document.getElementById('msg-input');
+        const text  = input.value.trim();
+        if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+        ws.send(text);
+        appendMsg('You', text, true);
+        input.value = '';
+    }
 
-        function appendSystemMessage(text) {
-            const msgs = document.getElementById('messages');
-            const div = document.createElement('div');
-            div.className = 'text-center text-xs text-slate-500 py-1';
-            div.innerText = text;
-            msgs.appendChild(div);
-        }
+    function appendMsg(sender, text, isSelf) {
+        const msgs = document.getElementById('messages');
+        const div  = document.createElement('div');
+        div.className = `flex ${isSelf ? 'justify-end' : 'justify-start'}`;
+        div.innerHTML  = `<div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm break-words ${
+            isSelf ? 'bg-violet-600 text-white' : 'bg-slate-800 text-slate-200'
+        }"><b>${esc(sender)}:</b> ${esc(text)}</div>`;
+        msgs.appendChild(div);
+        msgs.scrollTop = msgs.scrollHeight;
+    }
 
-        function leaveChat() {
-            if (ws) ws.close();
-            document.getElementById('chat-section').classList.add('hidden');
-        }
+    function appendSystem(text) {
+        const msgs = document.getElementById('messages');
+        const div  = document.createElement('div');
+        div.className   = 'text-center text-xs text-slate-500 py-1';
+        div.textContent = text;
+        msgs.appendChild(div);
+    }
 
-        function openCardModal() {
-            document.getElementById('card-modal').classList.remove('hidden');
-        }
-        function closeCardModal() {
-            document.getElementById('card-modal').classList.add('hidden');
-        }
+    function leaveChat() {
+        if (ws) { try { ws.close(); } catch(_){} ws = null; }
+        document.getElementById('chat-section').classList.add('hidden');
+    }
 
-        async function submitCard() {
-            const title = document.getElementById('card-title').value.trim();
-            const content = document.getElementById('card-content').value.trim();
-            if (!title || !content) return alert('টাইটেল ও কন্টেন্ট দিন!');
+    // ── Card modal ─────────────────────────────────────────────
+    function openCardModal() {
+        const m = document.getElementById('card-modal');
+        m.classList.remove('hidden');
+        m.classList.add('flex');
+    }
+    function closeCardModal() {
+        const m = document.getElementById('card-modal');
+        m.classList.add('hidden');
+        m.classList.remove('flex');
+    }
 
-            await fetch('/api/v1/cards', {
+    async function submitCard() {
+        const title   = document.getElementById('card-title').value.trim();
+        const content = document.getElementById('card-content').value.trim();
+        if (!title || !content) { alert('টাইটেল ও কন্টেন্ট দিন!'); return; }
+
+        try {
+            const res = await fetch('/api/v1/cards', {
                 method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({title, content, category: 'general'})
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ title, content, category: 'general' })
             });
-
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
             closeCardModal();
-            document.getElementById('card-title').value = '';
+            document.getElementById('card-title').value   = '';
             document.getElementById('card-content').value = '';
             loadCards();
+        } catch(err) {
+            alert('পোস্ট করা যায়নি: ' + err.message);
         }
+    }
 
-        loadCards();
+    // ── Init ───────────────────────────────────────────────────
+    loadCards();
     </script>
 </body>
 </html>

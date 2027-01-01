@@ -2,8 +2,8 @@ package cards
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"log"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +22,7 @@ type Card struct {
 	ReadyGame string         `json:"ready_game,omitempty"`
 	CreatedAt time.Time      `json:"created_at"`
 	ExpiresAt time.Time      `json:"expires_at"`
-	// Compatibility/display fields for the PWA UI
+	// UI-facing convenience fields
 	Title    string `json:"title,omitempty"`
 	Content  string `json:"content,omitempty"`
 	Category string `json:"category,omitempty"`
@@ -54,6 +54,32 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 	}
 }
 
+// scanCard scans one row from a cards SELECT into c.
+// Columns: id, anon_id, community, template(JSON text), note, ready_game, created_at, expires_at
+func (r *Repository) scanCard(row interface {
+	Scan(dest ...any) error
+}) (*Card, error) {
+	var (
+		c           Card
+		templateRaw []byte
+		readyGame   *string
+	)
+	if err := row.Scan(&c.ID, &c.AnonID, &c.Community, &templateRaw, &c.Note, &readyGame, &c.CreatedAt, &c.ExpiresAt); err != nil {
+		return nil, err
+	}
+	if readyGame != nil {
+		c.ReadyGame = *readyGame
+	}
+	if len(templateRaw) > 0 {
+		_ = json.Unmarshal(templateRaw, &c.Template)
+	}
+	if c.Template == nil {
+		c.Template = map[string]any{}
+	}
+	r.decorate(&c)
+	return &c, nil
+}
+
 func (r *Repository) List(ctx context.Context, community string, limit int) ([]Card, error) {
 	if r.db == nil {
 		return nil, ErrNoDB
@@ -72,26 +98,13 @@ func (r *Repository) List(ctx context.Context, community string, limit int) ([]C
 		err error
 	)
 
-	if community != "" && community != "all" {
-		rows, err = r.db.Query(ctx, 
-			`SELECT id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at
-			 FROM public.cards
-			 WHERE expires_at > now() AND community = $1
-			 ORDER BY created_at DESC
-			 LIMIT $2`,
-			community, limit,
-		)
-	} else {
-		rows, err = r.db.Query(ctx, 
-			`SELECT id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at
-			 FROM public.cards
-			 WHERE expires_at > now()
-			 ORDER BY created_at DESC
-			 LIMIT $1`,
-			limit,
-		)
-	}
+	const sel = `SELECT id::text, anon_id, community, template::text, COALESCE(note, ''), ready_game, created_at, expires_at FROM public.cards WHERE expires_at > now()`
 
+	if community != "" && community != "all" {
+		rows, err = r.db.Query(ctx, sel+` AND community = $1 ORDER BY created_at DESC LIMIT $2`, community, limit)
+	} else {
+		rows, err = r.db.Query(ctx, sel+` ORDER BY created_at DESC LIMIT $1`, limit)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -99,13 +112,11 @@ func (r *Repository) List(ctx context.Context, community string, limit int) ([]C
 
 	var result []Card
 	for rows.Next() {
-		var c Card
-		if err := rows.Scan(&c.ID, &c.AnonID, &c.Community, &c.Template, &c.Note, &c.ReadyGame, &c.CreatedAt, &c.ExpiresAt); err != nil {
-			log.Printf("Scan error: %v", err)
-			return nil, err
+		c, scanErr := r.scanCard(rows)
+		if scanErr != nil {
+			return nil, scanErr
 		}
-		r.decorate(&c)
-		result = append(result, c)
+		result = append(result, *c)
 	}
 	return result, rows.Err()
 }
@@ -150,19 +161,23 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) 
 		}
 	}
 
-	expiresAt := time.Now().UTC().Add(24 * time.Hour)
-	var c Card
-	err := r.db.QueryRow(ctx,
-		`INSERT INTO public.cards (anon_id, community, template, note, ready_game, expires_at)
-		 VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6)
-		 RETURNING id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at`,
-		anonID, community, tmpl, note, strings.TrimSpace(in.ReadyGame), expiresAt,
-	).Scan(&c.ID, &c.AnonID, &c.Community, &c.Template, &c.Note, &c.ReadyGame, &c.CreatedAt, &c.ExpiresAt)
+	tmplJSON, err := json.Marshal(tmpl)
 	if err != nil {
 		return nil, err
 	}
-	r.decorate(&c)
-	return &c, nil
+
+	expiresAt := time.Now().UTC().Add(24 * time.Hour)
+	row := r.db.QueryRow(ctx,
+		`INSERT INTO public.cards (anon_id, community, template, note, ready_game, expires_at)
+		 VALUES ($1, $2, $3::jsonb, $4, NULLIF($5, ''), $6)
+		 RETURNING id::text, anon_id, community, template::text, COALESCE(note, ''), ready_game, created_at, expires_at`,
+		anonID, community, string(tmplJSON), note, strings.TrimSpace(in.ReadyGame), expiresAt,
+	)
+	c, err := r.scanCard(row)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 func (r *Repository) Like(ctx context.Context, id string) (int, error) {
@@ -177,10 +192,8 @@ func (r *Repository) Like(ctx context.Context, id string) (int, error) {
 }
 
 func (r *Repository) decorate(c *Card) {
-	if c.Template != nil {
-		if t, ok := c.Template["title"].(string); ok && t != "" {
-			c.Title = t
-		}
+	if t, ok := c.Template["title"].(string); ok && t != "" {
+		c.Title = t
 	}
 	if c.Title == "" {
 		c.Title = c.Community
