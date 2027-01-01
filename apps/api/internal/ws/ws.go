@@ -4,25 +4,28 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
 )
 
+const maxFrameBytes = 8 * 1024
+
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool {
-		return true // Allow all origins for MVP / PWA pairing
+		return true // Allow all origins for default ServeWs
 	},
 }
 
 type Client struct {
-	hub      *Hub
-	conn     *websocket.Conn
-	send     chan []byte
-	isMatch  bool
-	matchID  string
-	peer     *Client
+	hub     *Hub
+	conn    *websocket.Conn
+	send    chan []byte
+	isMatch bool
+	matchID string
+	peer    *Client
 }
 
 type Hub struct {
@@ -64,9 +67,11 @@ func (h *Hub) Run() {
 					peer := client.peer
 					peer.peer = nil
 					peer.isMatch = false
-					// Put peer back in queue
 					h.queue = append(h.queue, peer)
-					peer.send <- []byte(`{"type":"peer_disconnected"}`)
+					select {
+					case peer.send <- []byte(`{"type":"peer_disconnected"}`):
+					default:
+					}
 				}
 			}
 			h.mu.Unlock()
@@ -108,8 +113,33 @@ func (h *Hub) tryMatch() {
 	}
 }
 
+// ServeWs upgrades the connection with open origin policy.
 func ServeWs(hub *Hub, w http.ResponseWriter, r *http.Request) {
-	conn, err := upgrader.Upgrade(w, r, nil)
+	serveWsWithUpgrader(hub, upgrader, w, r)
+}
+
+// ServeWsWithOrigins upgrades the connection enforcing an origin allowlist.
+func ServeWsWithOrigins(hub *Hub, allowedOrigins []string, w http.ResponseWriter, r *http.Request) {
+	u := websocket.Upgrader{
+		CheckOrigin: func(req *http.Request) bool {
+			origin := req.Header.Get("Origin")
+			if origin == "" {
+				return true
+			}
+			for _, allowed := range allowedOrigins {
+				allowed = strings.TrimSpace(allowed)
+				if allowed == "*" || allowed == origin {
+					return true
+				}
+			}
+			return false
+		},
+	}
+	serveWsWithUpgrader(hub, u, w, r)
+}
+
+func serveWsWithUpgrader(hub *Hub, u websocket.Upgrader, w http.ResponseWriter, r *http.Request) {
+	conn, err := u.Upgrade(w, r, nil)
 	if err != nil {
 		log.Printf("ws upgrade error: %v", err)
 		return
@@ -133,7 +163,7 @@ func (c *Client) readPump() {
 		c.conn.Close()
 	}()
 
-	c.conn.SetReadLimit(512 * 1024) // 512KB max message
+	c.conn.SetReadLimit(maxFrameBytes)
 	_ = c.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
 	c.conn.SetPongHandler(func(string) error {
 		_ = c.conn.SetReadDeadline(time.Now().Add(60 * time.Second))
@@ -155,7 +185,6 @@ func (c *Client) readPump() {
 			select {
 			case c.peer.send <- message:
 			default:
-				// Peer send buffer full or closed
 			}
 		}
 		c.hub.mu.Unlock()
@@ -184,7 +213,6 @@ func (c *Client) writePump() {
 			}
 			_, _ = w.Write(message)
 
-			// Add queued messages if any
 			n := len(c.send)
 			for i := 0; i < n; i++ {
 				_, _ = w.Write([]byte{'\n'})

@@ -2,6 +2,7 @@ package cards
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -23,7 +24,10 @@ func (h *Handler) RegisterRoutes(r chi.Router) {
 }
 
 func (h *Handler) handleListCards(w http.ResponseWriter, r *http.Request) {
-	category := r.URL.Query().Get("category")
+	community := r.URL.Query().Get("community")
+	if community == "" {
+		community = r.URL.Query().Get("category")
+	}
 	limitStr := r.URL.Query().Get("limit")
 	limit := 20
 	if limitStr != "" {
@@ -32,34 +36,37 @@ func (h *Handler) handleListCards(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	cards, err := h.repo.List(r.Context(), category, limit)
+	list, err := h.repo.List(r.Context(), community, limit)
 	if err != nil {
+		if errors.Is(err, ErrNoDB) {
+			http.Error(w, `{"error":"database not configured"}`, http.StatusServiceUnavailable)
+			return
+		}
 		http.Error(w, `{"error":"failed to fetch cards"}`, http.StatusInternalServerError)
 		return
 	}
 
-	if cards == nil {
-		cards = []Card{}
+	if list == nil {
+		list = []Card{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(cards)
+	_ = json.NewEncoder(w).Encode(list)
 }
 
 func (h *Handler) handleCreateCard(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Title    string `json:"title"`
-		Content  string `json:"content"`
-		Category string `json:"category"`
-	}
-
+	var req CreateInput
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"invalid request body"}`, http.StatusBadRequest)
 		return
 	}
 
-	card, err := h.repo.Create(r.Context(), req.Title, req.Content, req.Category)
+	card, err := h.repo.Create(r.Context(), req)
 	if err != nil {
+		if errors.Is(err, ErrNoDB) {
+			http.Error(w, `{"error":"database not configured"}`, http.StatusServiceUnavailable)
+			return
+		}
 		http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
 		return
 	}
@@ -78,6 +85,10 @@ func (h *Handler) handleLikeCard(w http.ResponseWriter, r *http.Request) {
 
 	likes, err := h.repo.Like(r.Context(), id)
 	if err != nil {
+		if errors.Is(err, ErrNoDB) {
+			http.Error(w, `{"error":"database not configured"}`, http.StatusServiceUnavailable)
+			return
+		}
 		http.Error(w, `{"error":"card not found or failed to like"}`, http.StatusNotFound)
 		return
 	}

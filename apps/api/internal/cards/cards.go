@@ -3,49 +3,90 @@ package cards
 import (
 	"context"
 	"errors"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+var ErrNoDB = errors.New("database not configured")
+
 type Card struct {
-	ID        string    `json:"id"`
-	Title     string    `json:"title"`
-	Content   string    `json:"content"`
-	Category  string    `json:"category"`
-	Likes     int       `json:"likes"`
-	CreatedAt time.Time `json:"created_at"`
+	ID        string         `json:"id"`
+	AnonID    string         `json:"anon_id,omitempty"`
+	Community string         `json:"community"`
+	Template  map[string]any `json:"template"`
+	Note      string         `json:"note"`
+	ReadyGame string         `json:"ready_game,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
+	ExpiresAt time.Time      `json:"expires_at"`
+	// Compatibility/display fields for the PWA UI
+	Title    string `json:"title,omitempty"`
+	Content  string `json:"content,omitempty"`
+	Category string `json:"category,omitempty"`
+	Likes    int    `json:"likes"`
+}
+
+type CreateInput struct {
+	AnonID    string         `json:"anon_id"`
+	Community string         `json:"community"`
+	Category  string         `json:"category"`
+	Template  map[string]any `json:"template"`
+	Note      string         `json:"note"`
+	Content   string         `json:"content"`
+	Title     string         `json:"title"`
+	ReadyGame string         `json:"ready_game"`
 }
 
 type Repository struct {
 	db *pgxpool.Pool
+
+	likeMu sync.Mutex
+	likes  map[string]int
 }
 
 func NewRepository(db *pgxpool.Pool) *Repository {
-	return &Repository{db: db}
+	return &Repository{
+		db:    db,
+		likes: make(map[string]int),
+	}
 }
 
-func (r *Repository) List(ctx context.Context, category string, limit int) ([]Card, error) {
+func (r *Repository) List(ctx context.Context, community string, limit int) ([]Card, error) {
+	if r.db == nil {
+		return nil, ErrNoDB
+	}
 	if limit <= 0 || limit > 50 {
 		limit = 20
 	}
 
-	var rows interface{
-		Next() bool
-		Scan(dest ...any) error
-		Err() error
-		Close()
-	}
-	var err error
+	var (
+		rows interface {
+			Next() bool
+			Scan(dest ...any) error
+			Err() error
+			Close()
+		}
+		err error
+	)
 
-	if category != "" && category != "all" {
-		rows, err = r.db.Query(ctx, 
-			"SELECT id, title, content, category, likes, created_at FROM public.intro_cards WHERE category = $1 ORDER BY created_at DESC LIMIT $2",
-			category, limit,
+	if community != "" && community != "all" {
+		rows, err = r.db.Query(ctx,
+			`SELECT id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at
+			 FROM public.cards
+			 WHERE expires_at > now() AND community = $1
+			 ORDER BY created_at DESC
+			 LIMIT $2`,
+			community, limit,
 		)
 	} else {
-		rows, err = r.db.Query(ctx, 
-			"SELECT id, title, content, category, likes, created_at FROM public.intro_cards ORDER BY created_at DESC LIMIT $1",
+		rows, err = r.db.Query(ctx,
+			`SELECT id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at
+			 FROM public.cards
+			 WHERE expires_at > now()
+			 ORDER BY created_at DESC
+			 LIMIT $1`,
 			limit,
 		)
 	}
@@ -55,45 +96,96 @@ func (r *Repository) List(ctx context.Context, category string, limit int) ([]Ca
 	}
 	defer rows.Close()
 
-	var cards []Card
+	var result []Card
 	for rows.Next() {
 		var c Card
-		if err := rows.Scan(&c.ID, &c.Title, &c.Content, &c.Category, &c.Likes, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.AnonID, &c.Community, &c.Template, &c.Note, &c.ReadyGame, &c.CreatedAt, &c.ExpiresAt); err != nil {
 			return nil, err
 		}
-		cards = append(cards, c)
+		r.decorate(&c)
+		result = append(result, c)
 	}
-	return cards, rows.Err()
+	return result, rows.Err()
 }
 
-func (r *Repository) Create(ctx context.Context, title, content, category string) (*Card, error) {
-	if title == "" || content == "" {
-		return nil, errors.New("title and content are required")
-	}
-	if category == "" {
-		category = "general"
+func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) {
+	if r.db == nil {
+		return nil, ErrNoDB
 	}
 
+	community := strings.TrimSpace(in.Community)
+	if community == "" {
+		community = strings.TrimSpace(in.Category)
+	}
+	if community == "" {
+		community = "general"
+	}
+
+	note := strings.TrimSpace(in.Note)
+	if note == "" {
+		note = strings.TrimSpace(in.Content)
+	}
+	title := strings.TrimSpace(in.Title)
+	if note == "" && title == "" {
+		return nil, errors.New("note or content is required")
+	}
+	if note == "" {
+		note = title
+	}
+
+	anonID := strings.TrimSpace(in.AnonID)
+	if anonID == "" {
+		anonID = "anonymous"
+	}
+
+	tmpl := in.Template
+	if tmpl == nil {
+		tmpl = map[string]any{}
+	}
+	if title != "" {
+		if _, exists := tmpl["title"]; !exists {
+			tmpl["title"] = title
+		}
+	}
+
+	expiresAt := time.Now().UTC().Add(24 * time.Hour)
 	var c Card
 	err := r.db.QueryRow(ctx,
-		"INSERT INTO public.intro_cards (title, content, category) VALUES ($1, $2, $3) RETURNING id, title, content, category, likes, created_at",
-		title, content, category,
-	).Scan(&c.ID, &c.Title, &c.Content, &c.Category, &c.Likes, &c.CreatedAt)
-
+		`INSERT INTO public.cards (anon_id, community, template, note, ready_game, expires_at)
+		 VALUES ($1, $2, $3, $4, NULLIF($5, ''), $6)
+		 RETURNING id::text, anon_id, community, COALESCE(template, '{}'::jsonb), COALESCE(note, ''), COALESCE(ready_game, ''), created_at, expires_at`,
+		anonID, community, tmpl, note, strings.TrimSpace(in.ReadyGame), expiresAt,
+	).Scan(&c.ID, &c.AnonID, &c.Community, &c.Template, &c.Note, &c.ReadyGame, &c.CreatedAt, &c.ExpiresAt)
 	if err != nil {
 		return nil, err
 	}
+	r.decorate(&c)
 	return &c, nil
 }
 
 func (r *Repository) Like(ctx context.Context, id string) (int, error) {
-	var likes int
-	err := r.db.QueryRow(ctx,
-		"UPDATE public.intro_cards SET likes = likes + 1 WHERE id = $1 RETURNING likes",
-		id,
-	).Scan(&likes)
-	if err != nil {
-		return 0, err
+	if r.db == nil {
+		return 0, ErrNoDB
 	}
-	return likes, nil
+	r.likeMu.Lock()
+	r.likes[id]++
+	n := r.likes[id]
+	r.likeMu.Unlock()
+	return n, nil
+}
+
+func (r *Repository) decorate(c *Card) {
+	if c.Template != nil {
+		if t, ok := c.Template["title"].(string); ok && t != "" {
+			c.Title = t
+		}
+	}
+	if c.Title == "" {
+		c.Title = c.Community
+	}
+	c.Content = c.Note
+	c.Category = c.Community
+	r.likeMu.Lock()
+	c.Likes = r.likes[c.ID]
+	r.likeMu.Unlock()
 }
