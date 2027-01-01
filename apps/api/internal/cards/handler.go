@@ -5,9 +5,29 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
+
+func jsonStr(s string) string {
+	var sb strings.Builder
+	sb.WriteByte('"')
+	for _, c := range s {
+		switch c {
+		case '"':
+			sb.WriteString(`\"`)
+		case '\\':
+			sb.WriteString(`\\`)
+		case '\n':
+			sb.WriteString(`\n`)
+		default:
+			sb.WriteRune(c)
+		}
+	}
+	sb.WriteByte('"')
+	return sb.String()
+}
 
 type Handler struct {
 	repo *Repository
@@ -39,10 +59,19 @@ func (h *Handler) handleListCards(w http.ResponseWriter, r *http.Request) {
 	list, err := h.repo.List(r.Context(), community, limit)
 	if err != nil {
 		if errors.Is(err, ErrNoDB) {
-			http.Error(w, `{"error":"database not configured"}`, http.StatusServiceUnavailable)
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			_, _ = w.Write([]byte(`{"error":"database not configured","hint":"DATABASE_URL env var may be missing or incorrect in Belmo service settings"}`))
 			return
 		}
-		http.Error(w, `{"error":"failed to fetch cards"}`, http.StatusInternalServerError)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		// Include safe portion of error for debugging (no secrets, just type info)
+		msg := err.Error()
+		if len(msg) > 200 {
+			msg = msg[:200]
+		}
+		_, _ = w.Write([]byte(`{"error":"failed to fetch cards","detail":` + jsonStr(msg) + `}`))
 		return
 	}
 

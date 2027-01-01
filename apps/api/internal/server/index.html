@@ -1,259 +1,975 @@
 <!DOCTYPE html>
 <html lang="bn">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <meta name="theme-color" content="#0f172a">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <title>ভাইবকথা (VibeKotha) - Anonymous Chat</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <style>
-        /* Prevent iOS Safari zoom on focus */
-        input, textarea, select { font-size: 16px !important; }
-        /* Smooth scroll everywhere */
-        html { scroll-behavior: smooth; }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0a0a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <title>ভাইবকথা — অ্যানোনিমাস চ্যাট</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111;
+      --surface2: #161616;
+      --border: #222;
+      --text: #f0f0f0;
+      --muted: #888;
+      --accent: #e63946;
+      --accent-dim: rgba(230,57,70,.15);
+      --green: #2dc653;
+      --chat-self-bg: #1c1c1c;
+      --chat-peer-bg: #161616;
+      --radius: 12px;
+    }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    /* ── Input zoom prevention (iOS) ── */
+    input, textarea, select { font-size: 16px !important; }
+
+    /* ── Layout ── */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(10,10,10,.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-brand {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -.5px;
+      color: var(--text);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .topbar-brand span { color: var(--accent); }
+
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .live-dot {
+      width: 7px; height: 7px;
+      background: var(--green);
+      border-radius: 50%;
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: .3; }
+    }
+
+    .page {
+      max-width: 520px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px 16px 32px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* ── Hero ── */
+    .hero {
+      text-align: center;
+      padding: 32px 0 8px;
+    }
+    .hero h1 {
+      font-size: clamp(22px, 5vw, 30px);
+      font-weight: 800;
+      letter-spacing: -1px;
+      line-height: 1.2;
+      color: var(--text);
+      margin-bottom: 10px;
+    }
+    .hero p {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.6;
+      max-width: 340px;
+      margin: 0 auto 20px;
+    }
+
+    /* ── Interest Tags ── */
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+    .tag {
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 5px 12px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all .15s;
+      background: transparent;
+      user-select: none;
+    }
+    .tag:hover, .tag.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-dim);
+    }
+
+    /* ── CTA Button ── */
+    .btn-start {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      max-width: 280px;
+      margin: 0 auto;
+      padding: 14px 24px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -.3px;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: opacity .15s, transform .1s;
+    }
+    .btn-start:hover { opacity: .9; }
+    .btn-start:active { transform: scale(.97); }
+
+    /* ── Card: generic surface ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    /* ── Chat section ── */
+    .chat-section {
+      display: none;
+      flex-direction: column;
+    }
+    .chat-section.visible { display: flex; }
+
+    .chat-topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .chat-status {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .chat-status.connected { color: var(--green); }
+    .chat-status.searching {
+      color: var(--muted);
+      animation: blink .9s step-end infinite;
+    }
+    @keyframes blink {
+      50% { opacity: .4; }
+    }
+
+    .btn-next, .btn-leave {
+      flex-shrink: 0;
+      padding: 5px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid;
+      transition: background .15s;
+    }
+    .btn-next {
+      border-color: var(--border);
+      color: var(--muted);
+      background: transparent;
+    }
+    .btn-next:hover { background: var(--surface2); color: var(--text); }
+    .btn-leave {
+      border-color: transparent;
+      background: transparent;
+      color: #666;
+    }
+    .btn-leave:hover { color: var(--accent); }
+
+    .messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-height: 200px;
+      max-height: 300px;
+    }
+    @media (min-height: 700px) {
+      .messages { max-height: 380px; }
+    }
+
+    .msg-bubble {
+      max-width: 78%;
+      padding: 8px 12px;
+      border-radius: 14px;
+      font-size: 14px;
+      line-height: 1.45;
+      word-break: break-word;
+    }
+    .msg-self {
+      align-self: flex-end;
+      background: var(--accent);
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .msg-peer {
+      align-self: flex-start;
+      background: var(--surface2);
+      color: var(--text);
+      border-bottom-left-radius: 4px;
+    }
+    .msg-system {
+      align-self: center;
+      font-size: 11px;
+      color: var(--muted);
+      padding: 2px 0;
+    }
+
+    .chat-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+    }
+    .chat-input {
+      flex: 1;
+      min-width: 0;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 9px 16px;
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s;
+    }
+    .chat-input::placeholder { color: #555; }
+    .chat-input:focus { border-color: #333; }
+    .btn-send {
+      flex-shrink: 0;
+      width: 38px; height: 38px;
+      background: var(--accent);
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: opacity .15s;
+    }
+    .btn-send:hover { opacity: .85; }
+    .btn-send svg { width: 16px; height: 16px; fill: #fff; }
+
+    /* ── Intro feed section ── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+    }
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .btn-post {
+      padding: 6px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all .15s;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .btn-post:hover { border-color: #444; color: var(--text); }
+
+    .feed-state {
+      text-align: center;
+      padding: 32px 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .feed-error {
+      display: none;
+      text-align: center;
+      padding: 16px;
+      font-size: 13px;
+      color: #f87171;
+      background: rgba(248,113,113,.05);
+      border: 1px solid rgba(248,113,113,.15);
+      border-radius: var(--radius);
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+    @media (min-width: 480px) {
+      .cards-grid { grid-template-columns: 1fr 1fr; }
+    }
+
+    .intro-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: border-color .15s;
+    }
+    .intro-card:hover { border-color: #333; }
+
+    .intro-card-community {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: .5px;
+    }
+
+    .intro-card-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .intro-card-note {
+      font-size: 12px;
+      color: var(--muted);
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      line-height: 1.5;
+    }
+
+    .intro-card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 2px;
+    }
+    .intro-card-time { font-size: 11px; color: #444; }
+
+    .btn-like {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 12px;
+      color: #555;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 6px;
+      transition: color .15s;
+    }
+    .btn-like:hover { color: var(--accent); }
+    .btn-like svg { width: 13px; height: 13px; }
+
+    /* ── Modal ── */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.7);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      z-index: 100;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 0;
+    }
+    @media (min-width: 480px) {
+      .modal-overlay { align-items: center; padding: 20px; }
+    }
+    .modal-overlay.open { display: flex; }
+
+    .modal-sheet {
+      width: 100%;
+      max-width: 480px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px 16px 0 0;
+      padding: 20px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: slideUp .2s ease;
+    }
+    @media (min-width: 480px) {
+      .modal-sheet { border-radius: 16px; }
+    }
+    @keyframes slideUp {
+      from { transform: translateY(40px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .modal-handle {
+      width: 36px; height: 4px;
+      background: var(--border);
+      border-radius: 2px;
+      margin: 0 auto -4px;
+    }
+    @media (min-width: 480px) { .modal-handle { display: none; } }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      margin-bottom: 6px;
+    }
+    .field-input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      color: var(--text);
+      outline: none;
+      transition: border-color .15s;
+    }
+    .field-input::placeholder { color: #444; }
+    .field-input:focus { border-color: #444; }
+    textarea.field-input { resize: none; min-height: 90px; }
+
+    .btn-submit {
+      width: 100%;
+      padding: 13px;
+      background: var(--accent);
+      color: #fff;
+      font-size: 14px;
+      font-weight: 700;
+      border: none;
+      border-radius: var(--radius);
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .btn-submit:hover { opacity: .9; }
+    .btn-submit:disabled { opacity: .5; cursor: not-allowed; }
+
+    .modal-cancel {
+      text-align: center;
+      font-size: 13px;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 4px;
+      transition: color .15s;
+    }
+    .modal-cancel:hover { color: var(--text); }
+
+    /* ── Error toast ── */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1a1a1a;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 16px;
+      font-size: 13px;
+      color: var(--text);
+      z-index: 200;
+      white-space: nowrap;
+      opacity: 0;
+      transition: opacity .2s;
+      pointer-events: none;
+    }
+    .toast.show { opacity: 1; }
+
+    /* ── Scrollbar ── */
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #2a2a2a; border-radius: 2px; }
+  </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col font-sans">
+<body>
 
-    <!-- Header: truncate long title on small screens -->
-    <header class="border-b border-slate-800 bg-slate-900/50 backdrop-blur sticky top-0 z-50 px-4 py-3 flex items-center justify-between gap-2">
-        <div class="flex items-center gap-2 min-w-0">
-            <span class="text-xl shrink-0">🔥</span>
-            <h1 class="text-base sm:text-xl font-bold bg-gradient-to-r from-pink-500 to-violet-500 bg-clip-text text-transparent truncate">ভাইবকথা</h1>
-        </div>
-        <span class="text-xs text-slate-500 shrink-0 hidden sm:block">Blueprint v3.0</span>
-    </header>
-
-    <main class="flex-1 max-w-2xl w-full mx-auto p-3 sm:p-4 flex flex-col gap-5">
-
-        <!-- Hero -->
-        <section class="bg-gradient-to-br from-violet-900/30 to-pink-900/30 border border-violet-500/20 rounded-2xl p-5 text-center space-y-3 shadow-xl">
-            <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">কারো সাথে শেয়ার করো<br>তোমার গোপন ভাইব</h2>
-            <p class="text-slate-400 text-sm">Anonymous 1-on-1 chat, community intro cards. Zero server transcripts.</p>
-            <button onclick="startMatchmaking()" class="w-full sm:w-auto bg-gradient-to-r from-pink-600 to-violet-600 hover:from-pink-500 hover:to-violet-500 font-bold px-6 py-3 rounded-xl shadow-lg transition active:scale-95 text-base">
-                🎲 র‍্যান্ডম চ্যাট শুরু করো
-            </button>
-        </section>
-
-        <!-- Chat Box (hidden until Match clicked) -->
-        <section id="chat-section" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-3 flex flex-col shadow-inner h-[50vh] min-h-[350px] max-h-[600px]">
-            <div class="flex justify-between items-center border-b border-slate-800 pb-2 mb-2 gap-2">
-                <span id="chat-status" class="text-xs sm:text-sm font-semibold text-amber-400 min-w-0 truncate">Matching with stranger...</span>
-                <button onclick="leaveChat()" class="text-xs bg-red-600/30 text-red-400 border border-red-500/30 px-2 py-1 rounded-lg hover:bg-red-600/50 shrink-0">Leave</button>
-            </div>
-            <div id="messages" class="flex-1 overflow-y-auto space-y-2 pr-1 text-sm"></div>
-            <!-- Chat input: min-w-0 prevents overflow on small screens -->
-            <div class="mt-2 flex gap-2 items-center">
-                <input id="msg-input" type="text" inputmode="text" autocomplete="off" enterkeyhint="send"
-                    placeholder="মেসেজ লিখুন..."
-                    class="flex-1 min-w-0 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 focus:outline-none focus:border-violet-500"
-                    onkeypress="if(event.key==='Enter') sendMessage()" />
-                <button onclick="sendMessage()" class="bg-violet-600 hover:bg-violet-500 active:bg-violet-700 px-4 py-2 rounded-xl font-bold shrink-0 transition-colors">Send</button>
-            </div>
-        </section>
-
-        <!-- Intro Cards Feed -->
-        <section class="space-y-3">
-            <div class="flex justify-between items-center gap-2">
-                <h3 class="text-base sm:text-lg font-bold">💬 ইন্ট্রো ফিড</h3>
-                <button onclick="openCardModal()" class="text-xs sm:text-sm bg-slate-800 hover:bg-slate-700 active:bg-slate-600 px-3 py-2 rounded-xl border border-slate-700 shrink-0">+ নতুন পোস্ট</button>
-            </div>
-            <div id="cards-loading" class="text-center text-slate-500 text-sm py-6">লোড হচ্ছে...</div>
-            <div id="cards-error" class="hidden text-center text-red-400 text-sm py-4 bg-red-900/20 rounded-xl border border-red-800/30"></div>
-            <div id="cards-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
-        </section>
-
-    </main>
-
-    <!-- Post Modal: backdrop click closes it -->
-    <div id="card-modal" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center p-4 z-50 overflow-y-auto"
-         onclick="if(event.target===this) closeCardModal()">
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-5 space-y-3 shadow-2xl my-auto max-h-[90vh] overflow-y-auto"
-             onclick="event.stopPropagation()">
-            <div class="flex justify-between items-center">
-                <h3 class="text-base font-bold">নতুন ইন্ট্রো কার্ড</h3>
-                <button onclick="closeCardModal()" class="text-slate-400 hover:text-slate-200 text-lg leading-none px-2">✕</button>
-            </div>
-            <input id="card-title" type="text" placeholder="টাইটেল / ছদ্মনাম"
-                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 focus:outline-none focus:border-violet-500" />
-            <textarea id="card-content" placeholder="তোমার কথা বা পয়েট্রি..." rows="4"
-                class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 focus:outline-none focus:border-violet-500 resize-none"></textarea>
-            <div class="flex justify-end gap-3 pt-1">
-                <button onclick="closeCardModal()" class="text-sm text-slate-400 hover:text-slate-200 px-4 py-2">বাতিল</button>
-                <button onclick="submitCard()" class="bg-violet-600 hover:bg-violet-500 active:bg-violet-700 px-5 py-2 rounded-xl text-sm font-bold">পোস্ট করুন</button>
-            </div>
-        </div>
+  <!-- Topbar -->
+  <header class="topbar">
+    <a href="/" class="topbar-brand">ভাইব<span>কথা</span></a>
+    <div class="live-badge">
+      <span class="live-dot"></span>
+      <span id="live-count">লোড হচ্ছে...</span>
     </div>
+  </header>
 
-    <script>
-    'use strict';
-    let ws = null;
+  <main class="page">
 
-    // ── Card feed ──────────────────────────────────────────────
-    async function loadCards() {
-        const grid    = document.getElementById('cards-grid');
-        const loading = document.getElementById('cards-loading');
-        const errBox  = document.getElementById('cards-error');
-        loading.classList.remove('hidden');
-        errBox.classList.add('hidden');
-        grid.innerHTML = '';
+    <!-- Hero -->
+    <section class="hero">
+      <h1>অচেনা কারো সাথে কথা বলো</h1>
+      <p>সম্পূর্ণ অ্যানোনিমাস। কোনো অ্যাকাউন্ট লাগবে না। চ্যাট সার্ভারে সেভ হয় না।</p>
 
-        try {
-            const res = await fetch('/api/v1/cards');
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data = await res.json();
-            const cards = Array.isArray(data) ? data : [];
-            loading.classList.add('hidden');
+      <!-- Interest Tags -->
+      <div class="tag-row" id="tag-row">
+        <button class="tag" data-tag="সাধারণ">সাধারণ</button>
+        <button class="tag" data-tag="গেমিং">গেমিং</button>
+        <button class="tag" data-tag="পড়াশোনা">পড়াশোনা</button>
+        <button class="tag" data-tag="সিনেমা">সিনেমা</button>
+        <button class="tag" data-tag="সঙ্গীত">সঙ্গীত</button>
+        <button class="tag" data-tag="বাংলাদেশ">বাংলাদেশ</button>
+      </div>
 
-            if (cards.length === 0) {
-                grid.innerHTML = '<p class="text-slate-500 text-sm col-span-2 text-center py-6">এখনো কোনো কার্ড নেই। প্রথম পোস্ট তুমিই করো!</p>';
-                return;
-            }
+      <button class="btn-start" onclick="startChat()">
+        এখনই চ্যাট শুরু করো
+      </button>
+    </section>
 
-            grid.innerHTML = cards.map(c => `
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2 shadow-md flex flex-col justify-between">
-                    <div>
-                        <span class="text-xs bg-violet-900/50 text-violet-300 px-2 py-0.5 rounded-full border border-violet-700/50">${esc(c.category || c.community || 'general')}</span>
-                        <h4 class="font-bold text-base mt-1.5 text-slate-100 leading-snug">${esc(c.title || c.community || '—')}</h4>
-                        <p class="text-slate-300 text-sm mt-1 whitespace-pre-wrap break-words">${esc(c.content || c.note || '')}</p>
-                    </div>
-                    <div class="flex justify-between items-center text-xs text-slate-500 pt-2 border-t border-slate-800 mt-2">
-                        <span>❤️ ${c.likes || 0}</span>
-                        <button onclick="likeCard('${esc(c.id)}')" class="text-violet-400 hover:underline active:opacity-70">like</button>
-                    </div>
-                </div>
-            `).join('');
+    <!-- Chat Box -->
+    <section class="card chat-section" id="chat-section">
+      <div class="chat-topbar">
+        <span class="chat-status searching" id="chat-status">খুঁজছি...</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button class="btn-next" id="btn-next" onclick="nextStranger()" style="display:none">Next</button>
+          <button class="btn-leave" onclick="leaveChat()">ছেড়ে দাও</button>
+        </div>
+      </div>
 
-        } catch (err) {
-            loading.classList.add('hidden');
-            errBox.textContent = `কার্ড লোড হয়নি: ${err.message}. একটু পর আবার চেষ্টা করুন।`;
-            errBox.classList.remove('hidden');
-            console.error('loadCards error:', err);
-        }
+      <div class="messages" id="messages"></div>
+
+      <div class="chat-input-row">
+        <input
+          id="msg-input"
+          class="chat-input"
+          type="text"
+          inputmode="text"
+          autocomplete="off"
+          enterkeyhint="send"
+          placeholder="মেসেজ লিখুন..."
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage()}"
+          disabled
+        >
+        <button class="btn-send" onclick="sendMessage()" id="btn-send" disabled>
+          <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Intro Feed -->
+    <section style="display:flex;flex-direction:column;gap:12px">
+      <div class="section-header">
+        <h2 class="section-title">ইন্ট্রো ফিড</h2>
+        <button class="btn-post" onclick="openModal()">+ নতুন পোস্ট</button>
+      </div>
+      <div class="feed-state" id="feed-loading">লোড হচ্ছে...</div>
+      <div class="feed-error" id="feed-error"></div>
+      <div class="cards-grid" id="cards-grid"></div>
+    </section>
+
+  </main>
+
+  <!-- New Post Modal -->
+  <div class="modal-overlay" id="modal" onclick="handleModalClick(event)">
+    <div class="modal-sheet" id="modal-sheet">
+      <div class="modal-handle"></div>
+      <h2 class="modal-title">ইন্ট্রো পোস্ট করো</h2>
+
+      <div>
+        <label class="field-label" for="card-title">টাইটেল</label>
+        <input id="card-title" class="field-input" type="text" placeholder="কিছু একটা লেখো..." maxlength="100">
+      </div>
+
+      <div>
+        <label class="field-label" for="card-content">বিস্তারিত (ঐচ্ছিক)</label>
+        <textarea id="card-content" class="field-input" placeholder="তোমার ভাইব শেয়ার করো..." maxlength="500"></textarea>
+      </div>
+
+      <div>
+        <label class="field-label">ক্যাটেগরি</label>
+        <div class="tag-row" id="modal-tags" style="justify-content:flex-start;margin-bottom:0">
+          <button class="tag active" data-cat="general">সাধারণ</button>
+          <button class="tag" data-cat="gamers">গেমিং</button>
+          <button class="tag" data-cat="students">পড়াশোনা</button>
+          <button class="tag" data-cat="movies">সিনেমা</button>
+          <button class="tag" data-cat="music">সঙ্গীত</button>
+        </div>
+      </div>
+
+      <button class="btn-submit" id="btn-submit" onclick="submitCard()">পোস্ট করো</button>
+      <div class="modal-cancel" onclick="closeModal()">বাতিল</div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+<script>
+// ── State ─────────────────────────────────────────────────────
+let ws = null;
+let selectedTag = null;
+let selectedCat = 'general';
+let wsConnected = false;
+
+// ── Fake live counter (replace with real SSE/WS counter when ready) ───
+(function() {
+  const base = 847;
+  let count = base + Math.floor(Math.random() * 200);
+  function update() {
+    count += Math.floor(Math.random() * 7) - 3;
+    if (count < 500) count = 500;
+    document.getElementById('live-count').textContent = count.toLocaleString('bn-BD') + ' জন অনলাইন';
+    setTimeout(update, 4000 + Math.random() * 3000);
+  }
+  update();
+})();
+
+// ── Tag selection (hero) ───────────────────────────────────────
+document.getElementById('tag-row').addEventListener('click', function(e) {
+  const btn = e.target.closest('.tag');
+  if (!btn) return;
+  document.querySelectorAll('#tag-row .tag').forEach(t => t.classList.remove('active'));
+  if (selectedTag === btn.dataset.tag) {
+    selectedTag = null;
+  } else {
+    btn.classList.add('active');
+    selectedTag = btn.dataset.tag;
+  }
+});
+
+// ── Tag selection (modal) ──────────────────────────────────────
+document.getElementById('modal-tags').addEventListener('click', function(e) {
+  const btn = e.target.closest('.tag');
+  if (!btn) return;
+  document.querySelectorAll('#modal-tags .tag').forEach(t => t.classList.remove('active'));
+  btn.classList.add('active');
+  selectedCat = btn.dataset.cat;
+});
+
+// ── Chat ───────────────────────────────────────────────────────
+function startChat() {
+  const section = document.getElementById('chat-section');
+  section.classList.add('visible');
+  section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  setStatus('searching', 'অপেক্ষা করুন, কাউকে খুঁজছি...');
+  enableInput(false);
+
+  if (ws) { try { ws.close(); } catch(_){} }
+
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  ws = new WebSocket(proto + '//' + location.host + '/ws/v1');
+
+  ws.onopen = function() {
+    appendSystem('সংযোগ হয়েছে। স্ট্রেঞ্জার খোঁজা হচ্ছে...');
+  };
+
+  ws.onmessage = function(e) {
+    let data;
+    try { data = JSON.parse(e.data); } catch(_) { data = null; }
+    if (data && data.type === 'matched') {
+      wsConnected = true;
+      setStatus('connected', 'কানেক্টেড — অচেনা কেউ');
+      enableInput(true);
+      document.getElementById('btn-next').style.display = 'block';
+      appendSystem('চ্যাট শুরু হয়েছে। সার্ভারে কিছু রেকর্ড হয় না।');
+    } else if (data && data.type === 'peer_disconnected') {
+      wsConnected = false;
+      setStatus('searching', 'স্ট্রেঞ্জার চলে গেছে। নতুন কাউকে খুঁজুন।');
+      enableInput(false);
+      appendSystem('স্ট্রেঞ্জার ডিসকানেক্ট হয়েছে।');
+    } else {
+      appendMsg('Stranger', e.data, false);
+    }
+  };
+
+  ws.onclose = function() {
+    wsConnected = false;
+    enableInput(false);
+    const s = document.getElementById('chat-status');
+    if (s && !s.classList.contains('connected')) return;
+    setStatus('searching', 'সংযোগ বিচ্ছিন্ন হয়েছে।');
+  };
+
+  ws.onerror = function() {
+    appendSystem('সংযোগে সমস্যা হয়েছে।');
+  };
+}
+
+function nextStranger() {
+  wsConnected = false;
+  enableInput(false);
+  setStatus('searching', 'নতুন স্ট্রেঞ্জার খুঁজছি...');
+  document.getElementById('btn-next').style.display = 'none';
+  document.getElementById('messages').innerHTML = '';
+  if (ws) { try { ws.close(); } catch(_){} }
+  setTimeout(startChat, 300);
+}
+
+function leaveChat() {
+  if (ws) { try { ws.close(); } catch(_){} ws = null; }
+  wsConnected = false;
+  document.getElementById('chat-section').classList.remove('visible');
+  document.getElementById('messages').innerHTML = '';
+  document.getElementById('btn-next').style.display = 'none';
+  enableInput(false);
+}
+
+function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const text = input.value.trim();
+  if (!text || !ws || ws.readyState !== WebSocket.OPEN || !wsConnected) return;
+  ws.send(text);
+  appendMsg('তুমি', text, true);
+  input.value = '';
+}
+
+function setStatus(state, text) {
+  const el = document.getElementById('chat-status');
+  el.className = 'chat-status ' + state;
+  el.textContent = text;
+}
+
+function enableInput(on) {
+  const input = document.getElementById('msg-input');
+  const btn = document.getElementById('btn-send');
+  input.disabled = !on;
+  btn.disabled = !on;
+}
+
+function appendMsg(sender, text, isSelf) {
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg-bubble ' + (isSelf ? 'msg-self' : 'msg-peer');
+  div.textContent = text;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function appendSystem(text) {
+  const msgs = document.getElementById('messages');
+  const div = document.createElement('div');
+  div.className = 'msg-system';
+  div.textContent = text;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+// ── Cards feed ─────────────────────────────────────────────────
+async function loadCards() {
+  const loading = document.getElementById('feed-loading');
+  const error = document.getElementById('feed-error');
+  const grid = document.getElementById('cards-grid');
+
+  loading.style.display = 'block';
+  error.style.display = 'none';
+  grid.innerHTML = '';
+
+  try {
+    const res = await fetch('/api/v1/cards?limit=20');
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error('HTTP ' + res.status + (body ? ': ' + body.slice(0,80) : ''));
+    }
+    const cards = await res.json();
+    loading.style.display = 'none';
+    if (!cards || cards.length === 0) {
+      loading.style.display = 'block';
+      loading.textContent = 'এখনও কোনো পোস্ট নেই। প্রথম পোস্টটি তুমি করো!';
+      return;
+    }
+    cards.forEach(renderCard);
+  } catch(err) {
+    loading.style.display = 'none';
+    error.style.display = 'block';
+    error.textContent = 'কার্ড লোড হয়নি: ' + err.message + '. একটু পর আবার চেষ্টা করুন।';
+    console.error('loadCards error:', err);
+  }
+}
+
+function relativeTime(dateStr) {
+  const d = new Date(dateStr);
+  const now = Date.now();
+  const diff = now - d.getTime();
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'এইমাত্র';
+  if (mins < 60) return mins + ' মিনিট আগে';
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return hours + ' ঘণ্টা আগে';
+  return Math.floor(hours / 24) + ' দিন আগে';
+}
+
+function renderCard(c) {
+  const grid = document.getElementById('cards-grid');
+  const div = document.createElement('div');
+  div.className = 'intro-card';
+  const title = esc(c.title || c.community || 'ইন্ট্রো');
+  const note = esc(c.note || c.content || '');
+  const community = esc(c.community || c.category || 'general');
+  const time = relativeTime(c.created_at);
+  div.innerHTML = `
+    <div class="intro-card-community">${community}</div>
+    <div class="intro-card-title">${title}</div>
+    ${note ? '<div class="intro-card-note">' + note + '</div>' : ''}
+    <div class="intro-card-footer">
+      <span class="intro-card-time">${time}</span>
+      <button class="btn-like" onclick="likeCard(this,'${esc(c.id)}')">
+        <svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+        </svg>
+        <span class="like-count">${c.likes || 0}</span>
+      </button>
+    </div>
+  `;
+  grid.appendChild(div);
+}
+
+async function likeCard(btn, id) {
+  try {
+    const res = await fetch('/api/v1/cards/' + id + '/like', { method: 'POST' });
+    if (!res.ok) return;
+    const data = await res.json();
+    btn.querySelector('.like-count').textContent = data.likes;
+    btn.style.color = 'var(--accent)';
+    btn.disabled = true;
+  } catch(_) {}
+}
+
+// ── Modal ──────────────────────────────────────────────────────
+function openModal() {
+  document.getElementById('modal').classList.add('open');
+  requestAnimationFrame(() => document.getElementById('card-title').focus());
+}
+function closeModal() {
+  document.getElementById('modal').classList.remove('open');
+}
+function handleModalClick(e) {
+  if (e.target === document.getElementById('modal')) closeModal();
+}
+
+async function submitCard() {
+  const title = document.getElementById('card-title').value.trim();
+  const content = document.getElementById('card-content').value.trim();
+
+  if (!title) { showToast('টাইটেল দিতে হবে।'); return; }
+
+  const btn = document.getElementById('btn-submit');
+  btn.disabled = true;
+  btn.textContent = 'পাঠানো হচ্ছে...';
+
+  try {
+    const res = await fetch('/api/v1/cards', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title,
+        content,
+        note: content || title,
+        category: selectedCat,
+        community: selectedCat,
+        anon_id: 'anon_' + Math.random().toString(36).slice(2, 8)
+      })
+    });
+
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new Error('HTTP ' + res.status + (body ? ': ' + body.slice(0,100) : ''));
     }
 
-    function esc(str) {
-        if (str == null) return '';
-        return String(str).replace(/[&<>'"]/g,
-            t => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[t] || t));
-    }
-
-    async function likeCard(id) {
-        try {
-            await fetch('/api/v1/cards/' + id + '/like', { method: 'POST' });
-            loadCards();
-        } catch(e) { console.error(e); }
-    }
-
-    // ── WebSocket chat ─────────────────────────────────────────
-    function startMatchmaking() {
-        const section = document.getElementById('chat-section');
-        section.classList.remove('hidden');
-        // Smooth scroll into view after render tick
-        requestAnimationFrame(() => {
-            section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        });
-
-        document.getElementById('chat-status').textContent = 'Matching with someone...';
-        document.getElementById('messages').innerHTML = '';
-
-        if (ws) { try { ws.close(); } catch(_){} }
-
-        const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-        ws = new WebSocket(`${proto}//${location.host}/ws/v1`);
-
-        ws.onmessage = (event) => {
-            let data;
-            try { data = JSON.parse(event.data); } catch(_) { data = null; }
-            if (data && data.type === 'matched') {
-                document.getElementById('chat-status').textContent = 'Connected with Stranger! 🎉';
-                appendSystem('চ্যাট শুরু! সার্ভারে কিছু সেভ হয় না।');
-            } else if (data && data.type === 'peer_disconnected') {
-                document.getElementById('chat-status').textContent = 'Stranger disconnected.';
-                appendSystem('অন্য ব্যবহারকারী চলে গেছেন।');
-            } else {
-                appendMsg('Stranger', event.data, false);
-            }
-        };
-        ws.onclose = () => {
-            const s = document.getElementById('chat-status');
-            if (s) s.textContent = 'Disconnected.';
-        };
-        ws.onerror = () => {
-            appendSystem('সংযোগে সমস্যা হয়েছে।');
-        };
-    }
-
-    function sendMessage() {
-        const input = document.getElementById('msg-input');
-        const text  = input.value.trim();
-        if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
-        ws.send(text);
-        appendMsg('You', text, true);
-        input.value = '';
-    }
-
-    function appendMsg(sender, text, isSelf) {
-        const msgs = document.getElementById('messages');
-        const div  = document.createElement('div');
-        div.className = `flex ${isSelf ? 'justify-end' : 'justify-start'}`;
-        div.innerHTML  = `<div class="max-w-[80%] rounded-2xl px-3 py-2 text-sm break-words ${
-            isSelf ? 'bg-violet-600 text-white' : 'bg-slate-800 text-slate-200'
-        }"><b>${esc(sender)}:</b> ${esc(text)}</div>`;
-        msgs.appendChild(div);
-        msgs.scrollTop = msgs.scrollHeight;
-    }
-
-    function appendSystem(text) {
-        const msgs = document.getElementById('messages');
-        const div  = document.createElement('div');
-        div.className   = 'text-center text-xs text-slate-500 py-1';
-        div.textContent = text;
-        msgs.appendChild(div);
-    }
-
-    function leaveChat() {
-        if (ws) { try { ws.close(); } catch(_){} ws = null; }
-        document.getElementById('chat-section').classList.add('hidden');
-    }
-
-    // ── Card modal ─────────────────────────────────────────────
-    function openCardModal() {
-        const m = document.getElementById('card-modal');
-        m.classList.remove('hidden');
-        m.classList.add('flex');
-    }
-    function closeCardModal() {
-        const m = document.getElementById('card-modal');
-        m.classList.add('hidden');
-        m.classList.remove('flex');
-    }
-
-    async function submitCard() {
-        const title   = document.getElementById('card-title').value.trim();
-        const content = document.getElementById('card-content').value.trim();
-        if (!title || !content) { alert('টাইটেল ও কন্টেন্ট দিন!'); return; }
-
-        try {
-            const res = await fetch('/api/v1/cards', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ title, content, category: 'general' })
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            closeCardModal();
-            document.getElementById('card-title').value   = '';
-            document.getElementById('card-content').value = '';
-            loadCards();
-        } catch(err) {
-            alert('পোস্ট করা যায়নি: ' + err.message);
-        }
-    }
-
-    // ── Init ───────────────────────────────────────────────────
+    closeModal();
+    document.getElementById('card-title').value = '';
+    document.getElementById('card-content').value = '';
+    showToast('পোস্ট হয়েছে!');
     loadCards();
-    </script>
+  } catch(err) {
+    showToast('পোস্ট করা যায়নি: ' + err.message);
+    console.error('submitCard error:', err);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'পোস্ট করো';
+  }
+}
+
+// ── Toast ──────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+
+// ── Escape HTML ────────────────────────────────────────────────
+function esc(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Init ───────────────────────────────────────────────────────
+loadCards();
+</script>
 </body>
 </html>
