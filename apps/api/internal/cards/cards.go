@@ -3,6 +3,7 @@ package cards
 import (
 	"context"
 	"errors"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -100,6 +101,7 @@ func (r *Repository) List(ctx context.Context, community string, limit int) ([]C
 	for rows.Next() {
 		var c Card
 		if err := rows.Scan(&c.ID, &c.AnonID, &c.Community, &c.Template, &c.Note, &c.ReadyGame, &c.CreatedAt, &c.ExpiresAt); err != nil {
+			log.Printf("Scan error: %v", err)
 			return nil, err
 		}
 		r.decorate(&c)
