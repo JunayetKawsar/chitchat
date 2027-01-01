@@ -203,7 +203,7 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) 
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	newCard := Card{
-		ID:        "card_" + time.Now().Format("20060102150405"),
+		ID:        "card_" + time.Now().Format("20060102150405.000"),
 		AnonID:    anonID,
 		Community: community,
 		Template:  tmpl,
@@ -214,7 +214,11 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) 
 		ExpiresAt: time.Now().Add(24 * time.Hour),
 		Likes:     0,
 	}
+	// Limit to latest 100 cards to save RAM
 	r.memCards = append([]Card{newCard}, r.memCards...)
+	if len(r.memCards) > 100 {
+		r.memCards = r.memCards[:100]
+	}
 	r.decorate(&newCard)
 	return &newCard, nil
 }
