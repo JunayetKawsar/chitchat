@@ -1,0 +1,11 @@
+# Nixpacks build plan for the VibeKotha Go API.
+# Belmo builds with root directory = apps/api. The main package lives in
+# ./cmd/server, so the default Go provider build (`go build .`) would fail.
+# Nixpacks ships Go 1.22.1 while go.mod requires go1.25, so the Go toolchain
+# is fetched automatically during `go mod download` (GOTOOLCHAIN=auto).
+
+[phases.build]
+cmds = ["CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o server ./cmd/server/"]
+
+[start]
+cmd = "./server"
