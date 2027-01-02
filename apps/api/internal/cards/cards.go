@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"strings"
 	"sync"
 	"time"
@@ -116,13 +117,16 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) 
 	anonID := strings.TrimSpace(in.AnonID)
 	if anonID == "" { anonID = "anonymous" }
 
-	// Ensure session exists to avoid foreign key violation
-	_, _ = r.db.Exec(ctx,
-		`INSERT INTO public.sessions (anon_id, code_name, avatar_seed)
-		 VALUES ($1, $2, $3)
+	// Ensure session exists
+	_, err := r.db.Exec(ctx,
+		`INSERT INTO public.sessions (anon_id, code_name, avatar_seed, tags)
+		 VALUES ($1, $2, $3, $4)
 		 ON CONFLICT (anon_id) DO NOTHING`,
-		anonID, "stranger", "seed_"+anonID,
+		anonID, "stranger", "seed_"+anonID, "[]",
 	)
+	if err != nil {
+		log.Printf("session upsert error: %v", err)
+	}
 
 	tmpl := in.Template
 	if tmpl == nil { tmpl = map[string]any{} }
