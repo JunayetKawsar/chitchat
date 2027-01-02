@@ -133,7 +133,7 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) 
 	if title != "" { tmpl["title"] = title }
 	tmplJSON, _ := json.Marshal(tmpl)
 
-	expiresAt := time.Now().UTC().Add(24 * time.Hour)
+	expiresAt := time.Now().UTC().Add(30 * time.Minute)
 	row := r.db.QueryRow(ctx,
 		`INSERT INTO public.cards (anon_id, community, template, note, ready_game, expires_at)
 		 VALUES ($1, $2, $3::jsonb, $4, NULLIF($5, ''), $6)
