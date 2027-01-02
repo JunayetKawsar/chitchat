@@ -667,6 +667,11 @@
   <!-- Toast -->
   <div class="toast" id="toast"></div>
 
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script>
+      const supabase = supabase.createClient("https://rcvxkdxnatjoabuybijg.supabase.co", "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJjdnhrZHhuYXRqb2FidXliaWpnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg1NTkwMjEsImV4cCI6MjExNDEzNTAyMX0.KSUDiuSW5dxOE5Pt6v6LS9wtRNBIaNHh4K2KgjAPN7s");
+      supabase.channel("public:cards").on("postgres_changes", { event: "INSERT", schema: "public", table: "cards" }, () => loadCards()).subscribe();
+    </script>
 <script>
 // ── State ─────────────────────────────────────────────────────
 let ws = null;
