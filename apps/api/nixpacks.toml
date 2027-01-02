@@ -5,7 +5,7 @@
 # is fetched automatically during `go mod download` (GOTOOLCHAIN=auto).
 
 [phases.build]
-cmds = ["CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o server ./cmd/server/"]
+cmds = ["go build -o server ./cmd/server/"]
 
 [start]
 cmd = "./server"
