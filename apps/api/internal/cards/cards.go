@@ -112,9 +112,18 @@ func (r *Repository) Create(ctx context.Context, in CreateInput) (*Card, error) 
 	if note == "" { note = strings.TrimSpace(in.Content) }
 	title := strings.TrimSpace(in.Title)
 	if note == "" && title == "" { return nil, errors.New("content required") }
-	if note == "" { note = title }
+	if title == "" { title = community }
 	anonID := strings.TrimSpace(in.AnonID)
 	if anonID == "" { anonID = "anonymous" }
+
+	// Ensure session exists to avoid foreign key violation
+	_, _ = r.db.Exec(ctx,
+		`INSERT INTO public.sessions (anon_id, code_name, avatar_seed)
+		 VALUES ($1, $2, $3)
+		 ON CONFLICT (anon_id) DO NOTHING`,
+		anonID, "stranger", "seed_"+anonID,
+	)
+
 	tmpl := in.Template
 	if tmpl == nil { tmpl = map[string]any{} }
 	if title != "" { tmpl["title"] = title }
