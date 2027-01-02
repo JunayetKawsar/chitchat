@@ -3,30 +3,21 @@ package cards
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/go-chi/chi/v5"
 )
 
-func jsonStr(s string) string {
-	var sb strings.Builder
-	sb.WriteByte('"')
-	for _, c := range s {
-		switch c {
-		case '"':
-			sb.WriteString(`\"`)
-		case '\\':
-			sb.WriteString(`\\`)
-		case '\n':
-			sb.WriteString(`\n`)
-		default:
-			sb.WriteRune(c)
-		}
+func writeJSONError(w http.ResponseWriter, status int, msg string, detail string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	payload := map[string]string{"error": msg}
+	if detail != "" {
+		payload["detail"] = detail
 	}
-	sb.WriteByte('"')
-	return sb.String()
+	_ = json.NewEncoder(w).Encode(payload)
 }
 
 type Handler struct {
@@ -58,10 +49,12 @@ func (h *Handler) handleListCards(w http.ResponseWriter, r *http.Request) {
 
 	list, err := h.repo.List(r.Context(), community, limit)
 	if err != nil {
-		// Fallback: if database fails, return empty list gracefully so UI never breaks with HTTP 500
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`[]`))
+		log.Printf("cards list failed: %v", err)
+		if errors.Is(err, ErrNoDB) {
+			writeJSONError(w, http.StatusServiceUnavailable, "database not configured", "DATABASE_URL is missing")
+			return
+		}
+		writeJSONError(w, http.StatusInternalServerError, "failed to fetch cards", err.Error())
 		return
 	}
 
@@ -82,11 +75,12 @@ func (h *Handler) handleCreateCard(w http.ResponseWriter, r *http.Request) {
 
 	card, err := h.repo.Create(r.Context(), req)
 	if err != nil {
+		log.Printf("card create failed: %v", err)
 		if errors.Is(err, ErrNoDB) {
-			http.Error(w, `{"error":"database not configured"}`, http.StatusServiceUnavailable)
+			writeJSONError(w, http.StatusServiceUnavailable, "database not configured", "DATABASE_URL is missing")
 			return
 		}
-		http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusBadRequest)
+		writeJSONError(w, http.StatusBadRequest, "failed to create card", err.Error())
 		return
 	}
 
@@ -105,10 +99,10 @@ func (h *Handler) handleLikeCard(w http.ResponseWriter, r *http.Request) {
 	likes, err := h.repo.Like(r.Context(), id)
 	if err != nil {
 		if errors.Is(err, ErrNoDB) {
-			http.Error(w, `{"error":"database not configured"}`, http.StatusServiceUnavailable)
+			writeJSONError(w, http.StatusServiceUnavailable, "database not configured", "DATABASE_URL is missing")
 			return
 		}
-		http.Error(w, `{"error":"card not found or failed to like"}`, http.StatusNotFound)
+		writeJSONError(w, http.StatusNotFound, "card not found or failed to like", err.Error())
 		return
 	}
 

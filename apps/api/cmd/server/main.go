@@ -27,6 +27,11 @@ func main() {
 		slog.Warn("database not reachable at startup; /readyz will return 503", "err", err)
 	} else {
 		defer pool.Close()
+		if pingErr := pool.Ping(ctx); pingErr != nil {
+			slog.Warn("database ping failed at startup; /readyz will return 503", "err", pingErr)
+		} else {
+			slog.Info("database connection established")
+		}
 	}
 
 	slog.Info("vibekotha api listening", "port", cfg.Port)
